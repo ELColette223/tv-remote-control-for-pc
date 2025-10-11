@@ -161,7 +161,6 @@ class SamsungRemoteControl:
                 for keyword in arduino_keywords:
                     if keyword.lower() in port_info.lower():
                         detected_ports.append(port.device)
-                        print(f"✅ Arduino/ESP8266 detected and ready to go on {port.device} port")
                         break
             
             if detected_ports:
@@ -234,10 +233,22 @@ class SamsungRemoteControl:
         - "0xEF102F86, Address: 0x2F86, Command: 0x10"
         - "0XEF102F86, ..." (maiúsculo)
         """
-        # Try to find 0xXXXXXXXX or 0XXXXXXXXX (case-insensitive), before comma or space
-        match = re.search(r'0[xX]([0-9A-Fa-f]{4,8})', line)
-        if match:
-            return int(match.group(1), 16)
+        # Find all 0x... hex occurrences and pick the longest hex sequence found
+        # This handles inputs like '0xEF102F86NEC' (we'll pick 'EF102F86') and
+        # ignore shorter/invalid suffixes like '0x2743RC6' (we'll prefer 8-digit codes)
+        hex_matches = re.findall(r'0[xX]([0-9A-Fa-f]+)', line)
+        if hex_matches:
+            # Choose longest match (prefer 8-digit NEC codes); trim to 8 if longer
+            best = max(hex_matches, key=len)
+            if len(best) > 8:
+                best = best[:8]
+            try:
+                return int(best, 16)
+            except ValueError:
+                # Fallback: try to find any 8-digit group specifically
+                mm = re.search(r'0[xX]([0-9A-Fa-f]{8})', line)
+                if mm:
+                    return int(mm.group(1), 16)
         # Try old pattern
         match = re.search(r'Código recebido: (\d+)', line)
         if match:
@@ -264,7 +275,7 @@ class SamsungRemoteControl:
         if command in self.movement_keys:
             if self.last_command and self.last_command != command:
                 # Switching keys: clear acceleration and per-key counters for the new key
-                self.repeat_accel = 1.0
+                self.repeat_accel = 2.0
                 self.repeat_count = 0
                 # reset the counter for this command (safe to overwrite)
                 self.key_repeat_count[command] = 0
@@ -279,7 +290,7 @@ class SamsungRemoteControl:
                     # Timeout without repeats: clear per-key counter
                     self.key_repeat_count[command] = 0
                     # And reset global repeat acceleration so subsequent presses start fresh
-                    self.repeat_accel = 1.0
+                    self.repeat_accel = 2.0
                     self.repeat_count = 0
 
                     e_print(f"Timeout on {command}, resetting repeat count and acceleration")
@@ -430,13 +441,14 @@ class SamsungRemoteControl:
     def show_notification(self, message):
         """Shows temporary notification"""
         notification.notify(
-            title="Samsung Remote",
+            title="Sky D40",
             message=message,
             timeout=2  # seconds
         )
     
     def run(self):
         print(f"System ready to receive commands!")
+        SamsungRemoteControl.show_notification(self, "ℹ️ Remember to press \"INFO\" to toggle mouse/keyboard mode.")
         """Main loop: choices between serial or webhook mode."""
         if self.mode == 'webhook':
             app = Flask(__name__)
@@ -455,6 +467,7 @@ class SamsungRemoteControl:
 
             def flask_thread():
                 e_print("\n System ready to receive commands via webhook. POST to /ir. Press Ctrl+C to stop.\n")
+                SamsungRemoteControl.show_notification(self, "🔗 System ready (webhook)")
                 app.run(host='0.0.0.0', port=5000, debug=False, use_reloader=False)
 
             t = threading.Thread(target=flask_thread)
@@ -471,6 +484,7 @@ class SamsungRemoteControl:
             self.connect_serial()  # Will retry until successful
             self.running = True
             e_print("\n🎮 System ready to receive commands (serial). Press Ctrl+C to stop.\n")
+            SamsungRemoteControl.show_notification(self, "🔗 System ready (serial)")
             try:
                 while self.running:
                     if self.ser and self.ser.in_waiting:

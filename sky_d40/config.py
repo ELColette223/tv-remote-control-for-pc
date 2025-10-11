@@ -18,7 +18,7 @@ MOVEMENT_KEYS = ["UP", "DOWN", "LEFT", "RIGHT", "VOL+", "VOL-", "CH+", "CH-"]
 AUTO_ACCEL_THRESHOLD = 4  # presses to trigger auto accel
 KEY_TIMEOUT = 2.0  # seconds to reset per-key counter
 REPEAT_ACCEL_STEP = 0.1
-REPEAT_ACCEL_MAX = 4
+REPEAT_ACCEL_MAX = 8
 
 # Debug enable
 DEBUG = False
